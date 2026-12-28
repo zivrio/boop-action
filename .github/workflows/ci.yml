@@ -32,3 +32,16 @@ jobs:
               assert "description" in v, f"output '{k}' missing description"
           print("All checks passed")
           EOF
+
+  gate:
+    name: Gate script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck scripts/gate.sh
+      - name: Test scripts/gate.sh
+        run: bash tests/gate.test.sh
+      # macOS runners' /bin/bash is 3.2: an empty "${arr[@]}" is 'unbound' under set -u there.
+      - name: Test scripts/gate.sh on bash 3.2
+        run: docker run --rm -v "$PWD":/w -w /w bash:3.2 bash -c 'apk add -q git && bash tests/gate.test.sh'

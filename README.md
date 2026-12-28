@@ -4,7 +4,12 @@
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Boop%20Code%20Quality-blue?logo=github)](https://github.com/marketplace/actions/boop-code-quality)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Run [Boop](https://github.com/zivrio/boop-cli) code quality checks in CI. Scans changed files on every push or pull request and fails the job if quality gate checks don't pass.
+Run [Boop](https://github.com/zivrio/boop-cli) code quality checks in CI:
+
+- **Pull requests** are *reviewed*: `boop review --base <base branch>` analyses the PR's changed files (duplication, symbol conflicts, rule and dependency violations) against the base branch's index. Nothing is re-indexed, so a PR never replaces your default branch's index.
+- **Pushes** (e.g. to `main`) are *scanned and checked*: `boop scan` refreshes the index, then `boop check` runs the quality gate.
+
+The job fails when the gate doesn't pass (see `fail-on`).
 
 ```yaml
 - uses: zivrio/boop-action@v1
@@ -71,8 +76,9 @@ jobs:
 | `project-key` | recommended | — | Project-scoped API key. Preferred over `api-key` in CI — limits access to this project only. |
 | `api-key` | fallback | — | Full account API key. Use `project-key` instead when possible. |
 | `project-id` | no | from `.boop/config.json` | Project ID override. Only needed if you haven't committed `.boop/config.json`. |
-| `category` | no | `all` | Check category: `security`, `complexity`, `quality`, or `all`. |
-| `scan` | no | `true` | Set to `'false'` to skip scanning and only re-run checks against the existing index. |
+| `category` | no | `all` | Check category for `boop check` on pushes: `security`, `complexity`, `quality`, or `all`. |
+| `scan` | no | `true` | Pushes: set to `'false'` to skip scanning and only re-run checks against the existing index. |
+| `pr-review` | no | `true` | Pull requests: review the changed files against the base branch (no scan). Set to `'false'` to scan + check PRs instead, which replaces the default branch's index with the PR's code and is skipped by the server when default-branch protection is on. |
 | `fail-on` | no | `errors` | `errors` — fail on error-severity issues. `warnings` — also fail on warnings. `never` — advisory mode, always exits 0. |
 | `version` | no | `latest` | Pin the CLI version, e.g. `'0.1.2'`. Defaults to latest release. |
 
@@ -80,7 +86,7 @@ jobs:
 
 | Output | Description |
 |--------|-------------|
-| `issues` | Total number of issues found across all checks. |
+| `issues` | Number of issues found (review violations on PRs, check issues on pushes). |
 | `result` | Overall result: `passed` or `failed`. |
 
 ---
