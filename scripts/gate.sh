@@ -29,7 +29,7 @@ if [ -n "${BOOP_BASE_REF:-}" ] && [ "${INPUT_PR_REVIEW:-true}" = "true" ]; then
   # not history); full checkout → a normal fetch (a --depth fetch would make it shallow).
   DEPTH=()
   [ "$(git rev-parse --is-shallow-repository)" = "true" ] && DEPTH=(--depth=1)
-  git fetch --no-tags -q "${DEPTH[@]}" origin "+refs/heads/$BASE:refs/heads/$BASE" \
+  git fetch --no-tags -q ${DEPTH[@]+"${DEPTH[@]}"} origin "+refs/heads/$BASE:refs/heads/$BASE" \
     || echo "::warning::could not fetch base branch '$BASE'"
   if ! git rev-parse -q --verify "refs/heads/$BASE^{commit}" >/dev/null; then
     echo "::error::base branch '$BASE' is not available locally; cannot review this pull request"
@@ -38,11 +38,11 @@ if [ -n "${BOOP_BASE_REF:-}" ] && [ "${INPUT_PR_REVIEW:-true}" = "true" ]; then
   fi
 
   set +e
-  OUTPUT=$(boop review --base "$BASE" "${PID_ARGS[@]}" 2>&1)
+  OUTPUT=$(boop review --base "$BASE" ${PID_ARGS[@]+"${PID_ARGS[@]}"} 2>&1)
   CODE=$?
   set -e
   echo "$OUTPUT"
-  ISSUES=$(echo "$OUTPUT" | grep -oP 'found \K[0-9]+(?= violation)' | tail -1 || true)
+  ISSUES=$(sed -nE 's/.*found ([0-9]+) violation.*/\1/p' <<<"$OUTPUT" | tail -1)
   ISSUES=${ISSUES:-0}
 
   # boop review: 0 = clean, 1 = warnings only, 2 = errors. A CLI failure (bad key, no project)
@@ -60,17 +60,17 @@ fi
 
 # Push (or pr-review: false): re-index, then gate on the checks.
 if [ "${INPUT_SCAN:-true}" = "true" ]; then
-  boop scan "${PID_ARGS[@]}"
+  boop scan ${PID_ARGS[@]+"${PID_ARGS[@]}"}
 fi
 
-CHECK_ARGS=("${INPUT_CATEGORY:-all}" "${PID_ARGS[@]}")
+CHECK_ARGS=("${INPUT_CATEGORY:-all}" ${PID_ARGS[@]+"${PID_ARGS[@]}"})
 [ "$FAIL_ON" = "warnings" ] && CHECK_ARGS+=(--strict)
 set +e
 OUTPUT=$(boop check "${CHECK_ARGS[@]}" 2>&1)
 CODE=$?
 set -e
 echo "$OUTPUT"
-ISSUES=$(echo "$OUTPUT" | grep -oP 'Found \K[0-9]+(?= issue)' | tail -1 || true)
+ISSUES=$(sed -nE 's/.*Found ([0-9]+) issue.*/\1/p' <<<"$OUTPUT" | tail -1)
 ISSUES=${ISSUES:-0}
 if [ "$CODE" = 0 ]; then
   emit "$ISSUES" passed
