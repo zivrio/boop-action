@@ -1,5 +1,5 @@
 name: Boop Code Quality
-description: Scan your code and run quality gate checks with Boop — cloud-powered code intelligence.
+description: Review pull requests and gate pushes with Boop — cloud-powered code intelligence.
 author: zivrio
 
 branding:
@@ -25,14 +25,24 @@ inputs:
     required: false
   category:
     description: >
-      Check category to run. One of: security, complexity, quality, all.
+      Check category for `boop check` (pushes). One of: security,
+      complexity, quality, all.
     required: false
     default: all
   scan:
     description: >
-      Whether to re-index changed files before running checks.
-      Set to 'false' to run checks against the existing index only
-      (faster, but results may be stale if code changed).
+      On pushes (and when pr-review is 'false'): whether to re-index changed
+      files before running checks. Set to 'false' to run checks against the
+      existing index only (faster, but results may be stale if code changed).
+    required: false
+    default: 'true'
+  pr-review:
+    description: >
+      On pull_request events, run `boop review --base <base branch>` on the
+      PR's changed files instead of scanning. Reviewing reads the base
+      branch's index and writes nothing; scanning a PR would replace the
+      default branch's shared index (and is skipped by the server when
+      default-branch protection is on). Set to 'false' to scan + check PRs.
     required: false
     default: 'true'
   fail-on:
@@ -81,41 +91,15 @@ runs:
         chmod +x /usr/local/bin/boop
         echo "Installed $(boop version)"
 
-    - name: Scan
-      if: inputs.scan == 'true'
-      shell: bash
-      env:
-        BOOP_API_KEY: ${{ inputs.project-key || inputs.api-key }}
-        BOOP_PROJECT_ID: ${{ inputs.project-id }}
-      run: |
-        ARGS=""
-        [ -n "$BOOP_PROJECT_ID" ] && ARGS="--project-id $BOOP_PROJECT_ID"
-        boop scan $ARGS
-
-    - name: Check
+    - name: Boop gate
       id: check
       shell: bash
       env:
         BOOP_API_KEY: ${{ inputs.project-key || inputs.api-key }}
-        BOOP_PROJECT_ID: ${{ inputs.project-id }}
-      run: |
-        ARGS="${{ inputs.category }}"
-        [ -n "$BOOP_PROJECT_ID" ] && ARGS="$ARGS --project-id $BOOP_PROJECT_ID"
-        [ "${{ inputs.fail-on }}" = "warnings" ] && ARGS="$ARGS --strict"
-
-        set +e
-        OUTPUT=$(boop check $ARGS 2>&1)
-        EXIT_CODE=$?
-        set -e
-
-        echo "$OUTPUT"
-
-        ISSUES=$(echo "$OUTPUT" | grep -oP 'Found \K[0-9]+(?= issue)' || echo "0")
-        echo "issues=$ISSUES" >> "$GITHUB_OUTPUT"
-
-        if [ $EXIT_CODE -eq 0 ]; then
-          echo "result=passed" >> "$GITHUB_OUTPUT"
-        else
-          echo "result=failed" >> "$GITHUB_OUTPUT"
-          [ "${{ inputs.fail-on }}" != "never" ] && exit $EXIT_CODE
-        fi
+        BOOP_BASE_REF: ${{ github.base_ref }}
+        INPUT_PROJECT_ID: ${{ inputs.project-id }}
+        INPUT_PR_REVIEW: ${{ inputs.pr-review }}
+        INPUT_SCAN: ${{ inputs.scan }}
+        INPUT_CATEGORY: ${{ inputs.category }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+      run: bash "${{ github.action_path }}/scripts/gate.sh"

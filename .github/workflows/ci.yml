@@ -32,3 +32,13 @@ jobs:
               assert "description" in v, f"output '{k}' missing description"
           print("All checks passed")
           EOF
+
+  gate:
+    name: Gate script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck scripts/gate.sh
+      - name: Test scripts/gate.sh
+        run: bash tests/gate.test.sh
